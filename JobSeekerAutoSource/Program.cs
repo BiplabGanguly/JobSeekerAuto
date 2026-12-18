@@ -22,8 +22,9 @@ builder.Services.AddRazorPages(); // Static account forms can safely set authent
 builder.Services.AddCascadingAuthenticationState(); // Make the signed-in principal available to Blazor.
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityState>(); // Revalidate long-lived authenticated circuits.
 
-var connection = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing."); // Use the operator's SQL Server connection string.
-if (builder.Environment.IsDevelopment())
+var connection = builder.Configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
+var databaseConfigured = !string.IsNullOrWhiteSpace(connection);
+if (builder.Environment.IsDevelopment() && databaseConfigured)
     connection = SqlServerConnection.ForDevelopment(connection);
 builder.Services.AddDbContextFactory<JobDbContext>(options => options.UseSqlServer(connection)); // SQL Server, no silently created SQLite database.
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options => // Register Identity users and roles with explicit security options.
@@ -50,18 +51,24 @@ builder.Services.AddScoped<AutomationCycle>(); // New orchestration scope per cy
 builder.Services.AddSingleton<WorkerState>(); // Share latest worker run with the dashboard.
 var mailOptions = builder.Configuration.GetSection("Mail").Get<ApplicationMailOptions>() ?? new(); // Load mail credentials from user secrets/environment, not source.
 builder.Services.AddSingleton(mailOptions); // Share immutable local mail settings.
-if (builder.Configuration.GetValue("Automation:WorkersEnabled", true))
+if (databaseConfigured && builder.Configuration.GetValue("Automation:WorkersEnabled", true))
 {
     builder.Services.AddHostedService<ApplicationEmailWorker>();
     builder.Services.AddHostedService<AutoApplyWorker>();
 }
 builder.Services.AddScoped<IEmailJobStore, EmailJobStore>(); // Owner-scoped private job queue.
 builder.Services.AddScoped<EmailJobWorkspace>(); // Application input and duplicate validation.
-var keyFolder = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"); // Keep credential encryption keys outside the public folder.
+// MonsterASP keeps site-private files beside the published application, across deployments.
+var root = builder.Environment.ContentRootPath;
+var privateFolder = Path.GetFullPath(Path.Combine(root, "..", "private"));
+var usePrivateFolder = !builder.Environment.IsDevelopment() && Directory.Exists(privateFolder);
+var keyFolder = Path.Combine(usePrivateFolder ? privateFolder : Path.Combine(root, "App_Data"), "keys");
 Directory.CreateDirectory(keyFolder); // Create the persistent key ring folder.
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(keyFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); // Restrict the local Unix key directory to this host account.
 var dataProtection = builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyFolder)).SetApplicationName("JobSeekerAutoSource"); // Survive restarts and local upgrades.
-if (OperatingSystem.IsWindows()) dataProtection.ProtectKeysWithDpapi(); // Protect key files with the Windows user account.
+// A Windows IIS worker may lack a user profile. Never infer DPAPI support from the folder layout.
+var useDpapi = builder.Configuration.GetValue("DataProtection:UseDpapi", builder.Environment.IsDevelopment());
+if (OperatingSystem.IsWindows() && useDpapi) dataProtection.ProtectKeysWithDpapi();
 var smtpProfiles = builder.Configuration.GetSection("EmailDelivery:Profiles").Get<SmtpProfile[]>() ?? []; // Host-approved SMTP endpoints only.
 if (smtpProfiles.Any(p => string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Host) || string.IsNullOrWhiteSpace(p.Label) || p.Port is < 1 or > 65535) || smtpProfiles.Select(p => p.Id).Distinct().Count() != smtpProfiles.Length)
     throw new InvalidOperationException("Configure unique valid SMTP profiles."); // Reject unsafe or ambiguous operator configuration.
@@ -78,6 +85,23 @@ builder.Services.AddHttpClient<IEmailDraftPlanner, GeminiDraftPlanner>(client =>
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // Never redirect API credentials.
 builder.Services.AddScoped<IApplicationProvider, EmailApplicationProvider>(); // The only active submission provider; legacy boards are not contacted.
 var app = builder.Build(); // Construct the host from registered services.
+app.Logger.LogInformation("Data Protection storage: {Store}, Windows DPAPI enabled: {UseDpapi}",
+    usePrivateFolder ? "private/keys" : "App_Data/keys", OperatingSystem.IsWindows() && useDpapi);
+if (!databaseConfigured)
+{
+    app.Logger.LogError("Database configuration is missing. Set ConnectionStrings__DefaultConnection and restart the site. Account forms and workers are disabled.");
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/Account/Login") || context.Request.Path.StartsWithSegments("/Account/Register"))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync("Account services are unavailable. Please contact the site administrator.");
+            return;
+        }
+        await next(context);
+    });
+}
 if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/error", createScopeForErrors: true); // Avoid exposing production exception details.
 app.UseStaticFiles(); // Serve CSS and Blazor static assets; App_Data is outside wwwroot.
 app.MapStaticAssets(); // Map fingerprinted framework/static web assets including blazor.web.js.
