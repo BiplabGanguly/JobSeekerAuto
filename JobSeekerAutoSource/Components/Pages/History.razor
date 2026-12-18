@@ -1,0 +1,87 @@
+﻿@page "/history"
+@attribute [Authorize]
+@inherits OwnedPage
+
+<PageTitle>Application history | JobSeeker Auto</PageTitle>
+<div class="page-heading">
+    <div><p class="eyebrow">ACTIVITY</p><h1>Application history</h1>
+        <p class="muted">Applications reviewed by Gemini and email attempts made by the portal.</p>
+    </div>
+    <button class="secondary" @onclick="() => LoadAsync(current)" disabled="@busy">Refresh</button>
+</div>
+@if (history is not null)
+{
+    <section class="panel">
+        <div class="section-heading"><h2>Daily HR emails sent</h2><span class="badge green">@history.Days.Sum(d => d.Sent) total</span></div>
+        <p class="hint">All dates use @history.Zone. Email sent means the SMTP server accepted the message. Receipt by HR is unconfirmed.</p>
+        <div class="daily-grid">
+            @foreach (var day in history.Days)
+            {
+                <div class="daily-count"><span>@day.Date.ToString("dd MMM yyyy")</span><strong>@day.Sent</strong></div>
+            }
+        </div>
+    </section>
+}
+<section class="panel">
+    <div class="form-grid">
+        <div><label for="history-search">Search company, role or recruiter email</label>
+            <input id="history-search" @bind="search" @bind:event="oninput" @bind:after="ResetAsync" placeholder="Company, role or email" />
+        </div>
+        <div><label for="history-status">HR email status</label>
+            <select id="history-status" @bind="status" @bind:after="ResetAsync">
+                <option value="">All statuses</option>
+                <option value="sent">Email sent</option>
+                <option value="unsent">Not sent</option>
+                <option value="Failed">Send failed</option>
+                <option value="unknown">Delivery unconfirmed</option>
+                <option value="Submitting">Sending</option>
+                <option value="preview">Preview only</option>
+                <option value="Skipped">Skipped</option>
+            </select>
+        </div>
+    </div>
+    @if (error is not null) { <p role="alert" class="notice">@error</p> }
+    else if (history is null) { <p role="status">Loading history…</p> }
+    else if (history.Total == 0) { <p class="empty">No applications match these filters.</p> }
+    else
+    {
+        <p class="hint" role="status">Showing @((current - 1) * HistoryPage.Size + 1)–@((current - 1) * HistoryPage.Size + history.Items.Count) of @history.Total</p>
+        <HistoryTable Records="history.Items" />
+        <nav class="actions" aria-label="Application history pages">
+            <button class="secondary" disabled="@(busy || current == 1)" @onclick="() => LoadAsync(current - 1)">Previous</button>
+            <span>Page @current of @history.Pages</span>
+            <button class="secondary" disabled="@(busy || current >= history.Pages)" @onclick="() => LoadAsync(current + 1)">Next</button>
+        </nav>
+    }
+</section>
+<p class="hint">For unconfirmed deliveries, check your Sent folder before retrying. Preview emails never go to HR.</p>
+
+@code {
+    private HistoryPage? history;
+    private int current => history?.Number ?? 1;
+    private string search = "", status = "";
+    private string? error;
+    private bool busy;
+    private int request;
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+    private Task ResetAsync() => LoadAsync(1, true);
+
+    private async Task LoadAsync(int page, bool debounce = false)
+    {
+        var version = ++request;
+        busy = true;
+        error = null;
+        try
+        {
+            if (debounce) await Task.Delay(250);
+            if (version != request) return;
+            var result = await Workspace.HistoryAsync(await OwnerAsync(), page, search, status);
+            if (version == request) history = result;
+        }
+        catch (Exception)
+        {
+            if (version == request) error = "Unable to load your history. Try refreshing.";
+        }
+        finally { if (version == request) busy = false; }
+    }
+}

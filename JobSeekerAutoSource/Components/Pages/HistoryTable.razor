@@ -1,0 +1,47 @@
+@* Reused by Dashboard and History; a stacked mobile layout exposes every field without sideways scrolling. *@
+@if (Records.Count == 0)
+{
+    <p class="empty">No application activity yet. Enable auto-apply and wait for matching database vacancies.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table role="table">
+            <caption class="sr-only">Application activity and outcomes</caption>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Updated (UTC)</th><th scope="col" role="columnheader">Employer &amp; role</th><th scope="col" role="columnheader">Recruiter email</th><th scope="col" role="columnheader">HR email</th><th scope="col" role="columnheader">Mode</th><th scope="col" role="columnheader">Reason / confirmation</th></tr></thead>
+            <tbody role="rowgroup">
+                @foreach (var record in Records)
+                {
+                    <tr @key="record.Id" role="row">
+                        @* Display the saved UTC timestamp. *@
+                        <td role="cell" data-label="Updated (UTC)"><div>@record.UpdatedUtc.ToString("yyyy-MM-dd HH:mm") @if (record.SentUtc is DateTime sent) { <small class="confirmation">Sent: @sent.ToString("yyyy-MM-dd HH:mm") UTC</small> }</div></td>
+                        @* Display public employer and role information. *@
+                        <td role="cell" data-label="Employer / role"><div><strong>@ApplicationTracking.Company(record)</strong><br />@ApplicationTracking.Role(record)</div></td>
+                        @* Show the original destination rather than an edited recruiter table value. *@
+                        <td role="cell" data-label="Recruiter email"><div class="wrap-text">@(string.IsNullOrWhiteSpace(ApplicationTracking.Recipient(record)) ? "Not recorded" : ApplicationTracking.Recipient(record))</div></td>
+                        @* Use text and semantic color to distinguish the workflow state. *@
+                        <td role="cell" data-label="HR email"><div>
+                            <span class="badge @(ApplicationTracking.Sent(record) ? "green" : record.Status is ApplicationStatus.NeedsAttention or ApplicationStatus.Failed ? "amber" : "neutral")">@ApplicationTracking.MailStatus(record)</span>
+                            @if (record.Status is ApplicationStatus.Skipped or ApplicationStatus.Pending) { <small class="confirmation">@record.Status</small> }
+                        </div></td>
+                        @* Always distinguish real and simulated applications, including on mobile. *@
+                        <td role="cell" data-label="Mode"><div><span class="badge neutral">@(record.Mode == SubmissionMode.Simulated ? "Simulated" : "Real")</span></div></td>
+                        @* Explain the outcome and show a confirmation only when available. *@
+                        <td role="cell" data-label="Reason"><div>@record.Reason @if (record.ConfirmationId is not null) { <small class="confirmation">Confirmation: @record.ConfirmationId</small> }
+                            @if (!string.IsNullOrEmpty(Rules.PublicApplyUrl(record.EmailApplyUrl))) { <a class="confirmation" href="@record.EmailApplyUrl" target="_blank" rel="noopener noreferrer">Employer apply link</a> }
+                            @if (record.EmailStatus is not (ApplicationEmailStatus.NotQueued or ApplicationEmailStatus.AwaitingOutcome))
+                            {
+                                @* The same notification body is only available through an authenticated owner-checked route. *@
+                                <small class="confirmation">Outcome notice: @record.EmailStatus — @record.EmailDeliveryNote</small>
+                                <a href="@($"/application-email/{record.Id}")" target="_blank" rel="noopener noreferrer">View email &amp; outcome</a>
+                            }
+                        </div></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ApplicationRecord> Records { get; set; } = []; // The parent already retrieved only the authenticated user's records.
+}

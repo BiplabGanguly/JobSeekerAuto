@@ -1,0 +1,13 @@
+@* Authorize each route and focus its heading after navigation for keyboard users. *@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <section class="panel"><h1>Sign in required</h1><p>Sign in to view your private workspace.</p><a class="primary" href="/Account/Login" data-enhance-nav="false">Sign in</a></section>
+            </NotAuthorized>
+            <Authorizing><p role="status">Checking your session…</p></Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound><LayoutView Layout="typeof(MainLayout)"><h1>Page not found</h1><a href="/">Return to dashboard</a></LayoutView></NotFound>
+</Router>

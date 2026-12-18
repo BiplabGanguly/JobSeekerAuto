@@ -1,0 +1,146 @@
+/* Shared tokens give the workspace a calm, readable palette. */
+:root {
+    --ink: #172a33; /* Main text */
+    --muted: #566975; /* Secondary, high-contrast text */
+    --line: #dce6e8; /* Panel borders */
+    --accent: #17634c; /* Accessible green action */
+    --surface: #fff; /* Card background */
+    --canvas: #f3f7f6; /* Page background */
+}
+/* Consistent box sizing prevents fields from overflowing their columns. */
+* { box-sizing: border-box; }
+/* Use a familiar system font and comfortable line height. */
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--canvas); }
+/* Links remain recognizable as links. */
+a { color: var(--accent); text-underline-offset: 3px; }
+/* Strong focus indicators support keyboard navigation. */
+:focus-visible { outline: 3px solid #0b80b0; outline-offset: 3px; }
+/* Headings establish a clear typographic hierarchy. */
+h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.15; margin: 0 0 .4rem; letter-spacing: -.03em; }
+h2 { font-size: 1.15rem; margin: 0 0 .8rem; line-height: 1.3; }
+p { margin: .4rem 0 1rem; }
+/* Secondary descriptions have adequate contrast. */
+.muted, .hint, small { color: var(--muted); }
+.hint, small { font-size: .875rem; }
+/* Uppercase labels mark sections without competing with headings. */
+.eyebrow { font-size: .73rem; font-weight: 750; letter-spacing: .12em; color: var(--accent); margin: 0 0 .6rem; }
+/* Header stays compact on both mobile and desktop. */
+.topbar { background: var(--surface); border-bottom: 1px solid var(--line); min-height: 64px; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem clamp(1rem, 4vw, 2.3rem); }
+.brand { text-decoration: none; color: var(--ink); font-size: 1.25rem; font-weight: 800; letter-spacing: -.05em; }
+.brand span { color: var(--accent); }
+.signout { font-weight: 650; }
+/* The desktop navigation and content occupy distinct columns. */
+.shell { max-width: 1440px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+.sidebar { padding: 2rem 1rem; border-right: 1px solid var(--line); min-height: calc(100vh - 64px); }
+.sidebar nav { display: flex; flex-direction: column; gap: .3rem; }
+.sidebar nav a { display: block; padding: .72rem .85rem; border-radius: .55rem; text-decoration: none; color: var(--ink); font-weight: 550; }
+.sidebar nav a:hover, .sidebar nav a.active { background: #dceee7; color: #10513d; }
+/* The helper note gives local-versus-real submission context. */
+.sidebar-note { padding: .85rem; margin-top: 2rem; border: 1px solid var(--line); border-radius: .6rem; font-size: .88rem; }
+.sidebar-note p { color: var(--muted); margin-bottom: 0; }
+/* Main area uses flexible padding and a zero minimum width for tables. */
+.content { padding: clamp(1rem, 3.5vw, 2.2rem); min-width: 0; }
+.shell > .content:only-child { grid-column: 1 / -1; }
+/* Account forms remain comfortably narrow. */
+.account-shell { width: min(100% - 2rem, 460px); margin: 3rem auto; }
+/* Page headings and section headers place actions next to their context. */
+.page-heading, .section-heading, .status-panel { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.page-heading { margin-bottom: 1.2rem; }
+/* White panels separate related content. */
+.panel { border: 1px solid var(--line); border-radius: .8rem; background: var(--surface); padding: clamp(1rem, 2.5vw, 1.5rem); margin-bottom: 1rem; box-shadow: 0 2px 6px #192e3510; }
+.panel h2:not(:first-child) { margin-top: 1.4rem; }
+/* Dashboard metrics use responsive columns. */
+.metrics, .job-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1rem; }
+.metric { display: block; font-size: 2rem; color: var(--accent); margin: .35rem 0; }
+.timestamp { font-size: 1.25rem; }
+/* Buttons have generous click targets and distinct primary/secondary styles. */
+button, .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; border-radius: .55rem; padding: .68rem 1rem; min-height: 44px; font: inherit; font-weight: 650; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
+.primary { color: #fff; background: var(--accent); }
+.primary:hover { background: #104d3a; }
+.secondary { color: var(--accent); background: white; border-color: #9fbcb2; }
+.secondary:hover { background: #eaf5ef; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+#locations[readonly] { background-color: #f1f5f9; color: #475569; }
+/* The grid adapts to one column on narrow screens. */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1.1rem; }
+label { font-weight: 650; display: block; margin: .65rem 0 .3rem; }
+/* Input borders, inherited fonts and minimum heights improve readability. */
+input:not([type=checkbox]), select, textarea { width: 100%; padding: .65rem .75rem; background: white; border: 1px solid #aebfc4; border-radius: .45rem; font: inherit; color: var(--ink); min-height: 44px; }
+textarea { resize: vertical; }
+input[type=file] { padding: .5rem; }
+input[type=checkbox] { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; accent-color: var(--accent); margin-top: .2rem; }
+/* Checkbox explanations stay next to the explicit consent. */
+.consent { border: 1px solid var(--line); border-radius: .6rem; padding: .8rem 1rem; margin: 1rem 0; background: #f6faf8; }
+.check { display: flex; align-items: flex-start; gap: .7rem; margin: .6rem 0; font-weight: normal; }
+.check small { display: block; margin-top: .2rem; }
+/* Keep the user-facing validation next to its fields. */
+.validation-message, .validation-errors, .field-validation-error { color: #a12828; font-size: .9rem; }
+.invalid, .input-validation-error { border-color: #a12828 !important; }
+.notice { background: #edf7f2; border-left: 4px solid var(--accent); padding: .8rem; overflow-wrap: anywhere; }
+/* Form buttons wrap instead of clipping at small viewport sizes. */
+.actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.3rem; }
+.account-shell button { width: 100%; margin-top: 1rem; }
+/* Status badges use both text and color, never color alone. */
+.badge { display: inline-block; padding: .2rem .55rem; font-size: .78rem; font-weight: 700; border-radius: 1rem; white-space: nowrap; }
+.green { background: #d9f0e2; color: #155c3d; }
+.neutral { background: #eaf0f2; color: #344b54; }
+.amber { background: #fff1cf; color: #775000; }
+.steps { padding-left: 1.4rem; }
+.steps li { margin: .55rem 0; }
+/* Visually distinguish the evidence explaining a match. */
+.match-reason { border-top: 1px solid var(--line); padding-top: .8rem; color: #285649; margin-bottom: 0; }
+.job-card h2 { margin: .7rem 0 .35rem; }
+/* A local scroll region preserves table columns without overflowing the page. */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 700px; text-align: left; }
+th, td { padding: .8rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { color: var(--muted); font-size: .83rem; }
+.confirmation { display: block; margin-top: .35rem; }
+/* Empty states explain what to do next. */
+.empty { color: var(--muted); padding: .8rem 0; }
+/* Screen-reader labels remain accessible but visually unobtrusive. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.skip-link { position: absolute; left: 1rem; top: -100px; z-index: 2; background: white; padding: .5rem; }
+.skip-link:focus { top: .5rem; }
+/* Mobile navigation wraps horizontally; no hidden controls or page-wide horizontal scrolling. */
+@media (max-width: 700px) {
+    .shell { display: block; } /* Stack the navigation above content. */
+    .sidebar { min-height: 0; border-right: none; border-bottom: 1px solid var(--line); padding: .65rem 1rem; }
+    .sidebar > .eyebrow, .sidebar-note { display: none; } /* Save space; the important consent stays on the pages. */
+    .sidebar nav { flex-direction: row; flex-wrap: wrap; gap: .3rem; }
+    .sidebar nav a { font-size: .86rem; padding: .55rem .63rem; }
+    .form-grid { grid-template-columns: minmax(0, 1fr); } /* Fields fill the available width. */
+    .topbar .muted { font-size: .8rem; } /* Keep the account header compact. */
+}
+
+/* On narrow screens, present each history row as a compact card with visible field labels. */
+@media (max-width: 700px) {
+    .table-wrap { overflow: visible; } /* No horizontal swipe is required to read the reason. */
+    .table-wrap table { display: block; min-width: 0; } /* Keep the semantic table roles in the markup. */
+    .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); } /* Preserve screen-reader headers. */
+    .table-wrap tbody { display: block; } /* Stack application records. */
+    .table-wrap tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); } /* Separate cards. */
+    .table-wrap td { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: .55rem; border: 0; padding: .45rem 0; } /* Align label with its content. */
+    .table-wrap td::before { content: attr(data-label); color: var(--muted); font-size: .8rem; font-weight: 650; } /* Show the column label beside every value. */
+    .table-wrap td > div { min-width: 0; overflow-wrap: anywhere; } /* Long confirmations wrap safely. */
+}
+
+/* Display a helpful connection state until the interactive layout arrives. */
+#startup-message { text-align: center; margin: 3rem auto; color: var(--muted); }
+/* The connected layout replaces the initial message without a flash of a non-interactive form. */
+body:has(.shell) #startup-message { display: none; }
+
+/* Recruitment email addresses and long job descriptions wrap within their cards. */
+.wrap-text { overflow-wrap: anywhere; }
+
+/* Keep pasted descriptions readable without pushing other queue cards below the fold. */
+.job-description { white-space: pre-wrap; max-height: 16rem; overflow-y: auto; }
+
+/* Compact local-date email totals wrap across viewport widths. */
+.daily-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); gap: .55rem; }
+.daily-count { background: #f6faf8; border: 1px solid var(--line); border-radius: .6rem; padding: .7rem; text-align: center; }
+.daily-count span { display: block; color: var(--muted); font-size: .8rem; }
+.daily-count strong { display: block; font-size: 1.4rem; color: var(--accent); }
+
+/* Developer credit is in normal page flow, never covering the application. */
+.site-footer { padding: 1rem; text-align: center; color: #536761; border-top: 1px solid #dce5e0; font-size: .85rem; }

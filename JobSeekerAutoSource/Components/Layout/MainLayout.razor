@@ -1,0 +1,37 @@
+@inherits LayoutComponentBase
+@* Shared authenticated navigation stays available on every screen. *@
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+    <a class="brand" href="/">JobSeeker <span>Auto</span></a>
+    <AuthorizeView>
+        <Authorized>
+            @* Full navigation leaves the circuit so Identity sign-out can issue a cookie. *@
+            <a class="signout" href="/Account/Logout" data-enhance-nav="false">Sign out</a>
+        </Authorized>
+        <NotAuthorized><a href="/Account/Login" data-enhance-nav="false">Sign in</a></NotAuthorized>
+    </AuthorizeView>
+</header>
+<div class="shell">
+    <AuthorizeView>
+        <Authorized>
+            @* NavLink highlights the active page, and links are keyboard friendly. *@
+            <aside class="sidebar">
+                <p class="eyebrow">WORKSPACE</p>
+                <nav aria-label="Main navigation">
+                    <NavLink href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
+                    <NavLink href="/profile">Profile</NavLink>
+                    <NavLink href="/email-settings">Email settings</NavLink>
+                    <NavLink href="/preferences">Job preferences</NavLink>
+                    <NavLink href="/jobs">Tracked jobs</NavLink>
+                    <NavLink href="/history">Application history</NavLink>
+                </nav>
+                <div class="sidebar-note"><strong>Demo by default</strong><p>Preview by default. Real email requires your connected mailbox, Gemini and your explicit automatic-send consent for verified JobsScrapData posts.</p></div>
+            </aside>
+        </Authorized>
+    </AuthorizeView>
+    @* Main content is the target of the accessible skip link. *@
+    <main id="main" tabindex="-1" class="content">@Body</main>
+</div>
+
+@* Credit the developer and maintainer on every signed-in page. *@
+<footer class="site-footer">Developed and maintained by <a href="https://www.linkedin.com/in/biplab-ganguly?utm_source=share_via&amp;utm_content=profile&amp;utm_medium=member_android">Biplab</a></footer>

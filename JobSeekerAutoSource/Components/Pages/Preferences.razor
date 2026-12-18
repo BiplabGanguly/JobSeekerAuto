@@ -1,0 +1,102 @@
+@page "/preferences"
+@* Require authentication at the route boundary before rendering private data. *@
+@attribute [Authorize]
+@* Use the base component to get ownership from server authentication state. *@
+@inherits OwnedPage
+
+@* Set the browser tab title for the current screen. *@
+<PageTitle>Job preferences | JobSeeker Auto</PageTitle>
+@* Explicit checkboxes separate enabling automation from permission to send real submissions. *@
+<div class="page-heading"><div><p class="eyebrow">SETUP · STEP 3</p><h1>Job preferences</h1><p class="muted">Decide which database vacancies qualify, then opt in when you're ready.</p></div></div>
+@if (input is null) { <p role="status">Loading preferences…</p> }
+else
+{
+    @* Submit only after model validation, then call the application-layer save method. *@
+    <EditForm Model="input" OnValidSubmit="SaveAsync" class="panel" FormName="preferences">
+        @* Enable the validation attributes declared on the application input model. *@
+        <DataAnnotationsValidator />
+        @* Summarize form errors for keyboard and screen-reader users. *@
+        <ValidationSummary role="alert" />
+        <h2>Matching rules</h2>
+        <div class="form-grid">
+            @* Bind accepted title phrases used in the matching rule. *@
+            <div><label for="titles">Target job titles (comma-separated)</label><InputText id="titles" @bind-Value="input.Titles" placeholder=".NET Developer, Software Developer" /><ValidationMessage For="() => input.Titles" /></div>
+            @* Bind selected city/location parts for physical work. *@
+            <div>
+                <label for="locations">Preferred locations (comma-separated)</label>
+                <InputText id="locations" @bind-Value="input.Locations" readonly="@(!input.UseLocation)"
+                           placeholder="@(input.UseLocation ? "Kolkata, Mumbai" : "Any location")" aria-describedby="location-hint" />
+                <ValidationMessage For="() => input.Locations" />
+                <label class="check"><InputCheckbox @bind-Value="input.UseLocation" />
+                    <span>Use location for job search and emails
+                        <small id="location-hint">@(input.UseLocation
+                            ? "Only include jobs that list at least one preferred location."
+                            : "Check this box to edit and use your preferred locations.")</small>
+                    </span>
+                </label>
+            </div>
+            @* Render only known work modes, not Unknown. *@
+            <div><label for="arrangement">Work arrangement</label><InputSelect id="arrangement" @bind-Value="input.Arrangement">@foreach (var value in Enum.GetValues<WorkArrangement>().Where(v => v != WorkArrangement.Unknown)) { <option value="@value">@value</option> }</InputSelect></div>
+            @* Capture the country where the candidate can work remotely. *@
+            <div><label for="country">Remote eligibility country (optional, filter off)</label><InputText id="country" @bind-Value="input.RemoteCountry" placeholder="India (for remote work)" /><ValidationMessage For="() => input.RemoteCountry" /></div>
+            @* Render the supported known employment types. *@
+            <div><label for="employment">Employment type</label><InputSelect id="employment" @bind-Value="input.Employment">@foreach (var value in Enum.GetValues<EmploymentType>().Where(v => v != EmploymentType.Unknown)) { <option value="@value">@value</option> }</InputSelect></div>
+            @* Render the supported advertised experience levels. *@
+            <div><label for="level">Experience level</label><InputSelect id="level" @bind-Value="input.Level">@foreach (var value in Enum.GetValues<ExperienceLevel>().Where(v => v != ExperienceLevel.Unknown)) { <option value="@value">@value</option> }</InputSelect></div>
+        </div>
+        <h2>Automation controls</h2>
+        <div class="form-grid">
+            @* Bind the maximum attempt count checked by the server. *@
+            <div><label for="limit">Daily email attempt limit (1–10)</label><InputSelect id="limit" @bind-Value="input.DailyLimit">
+                @foreach (var limit in Enumerable.Range(1, 10)) { <option value="@limit">@limit</option> }
+            </InputSelect><ValidationMessage For="() => input.DailyLimit" /></div>
+            @* Bind an IANA or Windows time-zone identifier. *@
+            <div><label for="zone">Time zone</label><InputText id="zone" @bind-Value="input.TimeZoneId" placeholder="Asia/Kolkata" /><ValidationMessage For="() => input.TimeZoneId" /></div>
+        </div>
+        @if (input.DailyLimit is >= 1 and <= 10)
+        {
+            var gap = Rules.MailInterval(input.DailyLimit);
+            <p class="hint">Minimum time between HR emails is @((int)gap.TotalHours) h @gap.Minutes min @gap.Seconds sec. The daily count resets at local midnight. The spacing continues overnight.</p>
+        }
+        <p class="hint">Jobs in any city or country can qualify. Your selected work mode still applies. The first match can send immediately. A post must mention a target title. One matching saved skill is enough, even if the job lists more. Gemini checks the remaining requirements before drafting.</p>
+        <div class="consent">
+            @* Require explicit consent before the worker can make any submission. *@
+            <label class="check"><InputCheckbox @bind-Value="input.AutoApplyEnabled" /> <span><strong>Enable automatic submissions</strong><small>When enabled, verified JobsScrapData posts are discovered and analyzed automatically on the next worker cycle (default every 30 seconds) while the host runs.</small></span></label>
+            @* Real employer consent is independent of the general enable flag. *@
+            <label class="check"><InputCheckbox @bind-Value="input.AllowRealSubmissions" /> <span><strong>Allow real HR emails</strong><small>Separate consent: send your saved contact details and résumé to eligible recruitment addresses from the operator-approved vacancy table, automatically from your connected mailbox without further per-job approval. Off means demo previews only.</small></span></label>
+        </div>
+        <div class="actions"><button type="submit" class="primary" disabled="@busy">@(busy ? "Saving…" : "Save preferences")</button><a class="secondary" href="/">Dashboard</a></div>
+        @if (message is not null) { <p class="notice" role="status">@message</p> }
+    </EditForm>
+}
+@code {
+    private PreferencesInput? input; // Form model is independent of stored EF entities.
+    private bool busy; // Disable repeated saves.
+    private string? message; // Validation or completion feedback.
+
+    protected override async Task OnInitializedAsync()
+    {
+        var saved = await Workspace.PreferencesAsync(await OwnerAsync()); // Retrieve the authenticated owner's preferences.
+        input = saved is null ? new() : new() // Do not enable either permission for a new account.
+        {
+            Titles = saved.Titles, Locations = saved.Locations, Arrangement = saved.Arrangement, RemoteCountry = saved.RemoteCountry,
+            UseLocation = saved.UseLocation,
+            Employment = saved.Employment, Level = saved.Level, DailyLimit = saved.DailyLimit, TimeZoneId = saved.TimeZoneId,
+            AutoApplyEnabled = saved.AutoApplyEnabled, AllowRealSubmissions = saved.AllowRealSubmissions
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (input is null || busy) return; // Guard against repeated form submissions.
+        busy = true; // Disable controls while saving.
+        try
+        {
+            await Workspace.SavePreferencesAsync(await OwnerAsync(), input); // Apply the shared validation and persist approved rules.
+            message = input.AutoApplyEnabled ? "Preferences saved. Auto-apply is enabled; verified JobsScrapData posts are checked on the next worker cycle. See Dashboard for timing." : "Preferences saved. Auto-apply is paused.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or ValidationException) { message = ex.Message; } // Actionable validation feedback.
+        catch (Exception) { message = "Could not save preferences. Try again."; } // Keep server details private.
+        finally { busy = false; } // Re-enable the save control.
+    }
+}

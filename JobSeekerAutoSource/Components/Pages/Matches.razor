@@ -1,0 +1,61 @@
+@page "/matches"
+@page "/jobs"
+@* Preserve previous links but remove all candidate-facing job and recruiter entry controls. *@
+@attribute [Authorize]
+@inherits OwnedPage
+@inject EmailJobWorkspace Tracking
+
+<PageTitle>Tracked jobs | JobSeeker Auto</PageTitle>
+<div class="page-heading"><div><p class="eyebrow">DATABASE JOB MATCHES</p><h1>Tracked jobs</h1><p class="muted">Vacancies come automatically from the operator-managed JobsScrapData table. No recruiter information or job description needs to be entered here.</p></div><button class="secondary" @onclick="() => LoadAsync(currentPage)" disabled="@busy">Refresh</button></div>
+<section class="panel">
+    @* Explain the actual workflow and provide a link to the only candidate setup. *@
+    <h2>Automatic job discovery</h2>
+    <p>Complete your profile, connect your sending mailbox and enable auto-apply in Job preferences. The background worker discovers recent job posts from today through 21 days ago, then asks Gemini to check your preferences.</p>
+    <p class="hint">Gemini checks eligibility first, then drafts matching applications. Real email requires separate consent; preview mode never sends. Only verified matches for your skills and job preferences appear here. Application history shows Gemini decisions and email attempts.</p>
+    <div class="actions"><a class="primary" href="/preferences">Job preferences</a><a class="secondary" href="/history">Application history</a></div>
+</section>
+<section class="panel">
+    <div class="section-heading"><h2>Your tracked vacancies</h2><span class="badge neutral">@(results?.Total ?? 0) matched</span></div>
+    @if (results is null && message is null) { <p role="status">Loading tracked vacancies…</p> }
+    else if (results is { Total: 0 }) { <p class="empty">No verified matches yet. Check your profile and job preferences, or review skipped jobs in Application history.</p> }
+    else if (results is not null)
+    {
+        <div class="job-grid">
+            @foreach (var item in results.Items)
+            {
+                @* Display owner-scoped company, recipient and outcome, not the full shared catalog. *@
+                <article class="panel job-card" @key="item.Job.Id">
+                    <span class="badge neutral">@(item.Job.Mode == SubmissionMode.Real ? "Real email" : "Preview only")</span>
+                    <span class="badge @(item.Status == ApplicationStatus.Submitted ? "green" : "neutral")">@(item.Status == ApplicationStatus.Submitted ? (item.Job.Mode == SubmissionMode.Real ? "Email sent" : "Preview ready") : item.Status?.ToString() ?? (item.Job.IsOpen ? "Queued" : "Unavailable"))</span>
+                    <h2>@item.Job.Title</h2>
+                    <p><strong>@item.Job.Employer</strong> @item.Job.Location</p>
+                    <p class="hint">Posted: @item.Job.PostedDate?.ToString("yyyy-MM-dd")</p>
+                    <p class="wrap-text"><strong>Recruiter:</strong> @item.Job.HrEmail</p>
+                    <p class="muted">@item.Reason</p>
+                    <details><summary>Job description</summary><p class="job-description wrap-text">@item.Job.Description</p></details>
+                    @if (!string.IsNullOrEmpty(Rules.PublicApplyUrl(item.Job.ApplicationUrl))) { <p><a href="@item.Job.ApplicationUrl" target="_blank" rel="noopener noreferrer">View vacancy</a></p> }
+                </article>
+            }
+        </div>
+        <nav class="actions" aria-label="Vacancy pages">
+            <button class="secondary" disabled="@(busy || currentPage == 1)" @onclick="() => LoadAsync(currentPage - 1)">Previous</button>
+            <span role="status">Page @currentPage of @results.Pages</span>
+            <button class="secondary" disabled="@(busy || currentPage >= results.Pages)" @onclick="() => LoadAsync(currentPage + 1)">Next</button>
+        </nav>
+    }
+</section>
+@if (message is not null) { <p class="notice" role="alert">@message</p> }
+@code {
+    private VacancyPage? results;
+    private int currentPage => results?.Number ?? 1;
+    private bool busy; // Prevent overlapping refreshes.
+    private string? message; // Safe user-facing error.
+    protected override Task OnInitializedAsync() => LoadAsync(); // Load current state when visiting.
+    private async Task LoadAsync(int page = 1)
+    {
+        busy = true; // Disable the button during read.
+        try { results = await Tracking.ListAsync(await OwnerAsync(), page); message = null; } // Authenticate ownership server-side.
+        catch (Exception) { results = null; message = "Could not load tracked vacancies. Try refreshing."; } // Do not expose server internals.
+        finally { busy = false; } // Restore refresh control.
+    }
+}

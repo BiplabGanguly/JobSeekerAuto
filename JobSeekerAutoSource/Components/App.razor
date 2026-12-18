@@ -1,0 +1,20 @@
+@* HTML document shell for the Blazor Web App. Interactive Server handles the pages in the host process. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <link rel="stylesheet" href="/css/site.css" />
+    <link rel="icon" href="/favicon.ico" />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+<body>
+    @* Routes use server-rendered interactive components, not a separate client app. *@
+    @* Show a non-interactive loading message until the circuit is ready; forms never appear before hydration. *@
+    <p id="startup-message" role="status">Connecting to your private workspace…</p>
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <noscript>Enable JavaScript to use the Interactive Server workspace.</noscript>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

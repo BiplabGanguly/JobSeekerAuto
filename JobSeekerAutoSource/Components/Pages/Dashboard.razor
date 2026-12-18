@@ -1,0 +1,147 @@
+@page "/"
+@* Require authentication at the route boundary before rendering private data. *@
+@attribute [Authorize]
+@* Use the base component to get ownership from server authentication state. *@
+@inherits OwnedPage
+@* Read background cycle health from the thread-safe singleton. *@
+@inject WorkerState Worker
+@inject ISenderAccounts Senders
+@inject IEmailDraftPlanner Planner
+@implements IAsyncDisposable
+
+@* Set the browser tab title for the current screen. *@
+<PageTitle>Dashboard | JobSeeker Auto</PageTitle>
+@* The dashboard makes the automation state and onboarding steps clear. *@
+<div class="page-heading">
+    <div><p class="eyebrow">YOUR WORKSPACE</p><h1>Dashboard</h1><p class="muted">Your Gemini-assisted job emails, running on your terms.</p></div>
+    <div class="actions"><a class="primary" href="/jobs">View tracked jobs</a><button class="secondary" @onclick="LoadAsync" disabled="@busy">Refresh</button></div>
+</div>
+@if (data is null)
+{
+    <p role="status">Loading your dashboard…</p>
+}
+else
+{
+    @* Only show a resume button after profile and preferences exist. *@
+    <section class="panel status-panel">
+        <div>
+            <span class="badge @(data.Enabled ? "green" : "neutral")">@(data.Enabled ? "AUTO-APPLY ON" : "AUTO-APPLY OFF")</span>
+            <h2>@(data.Enabled ? "Automation is enabled" : "You're in control")</h2>
+            <p class="muted">@(data.RealEnabled ? "Real emails enabled for verified JobsScrapData posts." : "Preview mode: no HR email is sent.")</p>
+        </div>
+        @if (data.HasProfile && data.HasPreferences)
+        {
+            <button class="primary" @onclick="ToggleAsync" disabled="@busy">@(data.Enabled ? "Pause" : "Resume")</button>
+        }
+        else
+        {
+            <a class="primary" href="@(data.HasProfile ? "/preferences" : "/profile")">Continue setup</a>
+        }
+    </section>
+    @* The first-time checklist links directly to the next step. *@
+    @if (!data.HasProfile || !data.HasPreferences || !data.Enabled)
+    {
+        <section class="panel">
+            <h2>Get started</h2>
+            <ol class="steps">
+                <li><a href="/profile">Complete profile &amp; upload résumé</a> <span class="badge neutral">@(data.HasProfile ? "Done" : "To do")</span></li>
+                <li><a href="/email-settings">Connect sending email (for real sending)</a> <span class="badge neutral">@(sender is not null ? "Saved" : "Optional for preview")</span></li>
+                <li><a href="/preferences">Save job preferences</a> <span class="badge neutral">@(data.HasPreferences ? "Done" : "To do")</span></li>
+                <li><a href="/preferences">Review &amp; enable auto-apply</a> <span class="badge neutral">@(data.Enabled ? "Done" : "To do")</span></li>
+            <li>Wait for automatic matching from the recruiter database. No job entry is required.</li>
+            </ol>
+        </section>
+    }
+    @* Summary cards reflect the user's own local-day daily quota. *@
+    <div class="metrics">
+        <section class="panel"><span class="muted">HR emails sent today</span><strong class="metric">@data.TodayRealEmails</strong><small>Accepted by SMTP; previews and outcome notices excluded</small></section>
+        <section class="panel"><span class="muted">Total HR emails sent</span><strong class="metric">@data.TotalRealEmails</strong><small>All real accepted application emails</small></section>
+        <section class="panel"><span class="muted">Previews today</span><strong class="metric">@data.TodayPreviews</strong><small>Simulated; no HR email sent</small></section>
+        <section class="panel"><span class="muted">Daily email attempt limit</span><strong class="metric">@data.TodayReserved / @data.Limit</strong><small>Attempts used, including uncertain requests</small></section>
+        <section class="panel"><span class="muted">Last worker run (UTC)</span><strong class="metric timestamp">@(Worker.LastRunUtc?.ToString("MMM dd HH:mm:ss") ?? "Not yet run")</strong><small>Completed cycles this session: @Worker.CompletedRuns</small></section>
+    </div>
+    @* Explain exactly when the background search starts and where email summaries appear. *@
+    <section class="panel">
+        <h2>Automatic job email schedule</h2>
+        <p><strong>@(data.Enabled ? (Worker.IsRunning ? "Worker is reading verified JobsScrapData posts" : "Waiting for the next cycle") : "Auto-apply is paused")</strong></p>
+        <div class="form-grid">
+            <div><span class="muted">Last cycle started (@data.TimeZoneId)</span><p><strong>@FormatUtc(Worker.LastStartedUtc)</strong></p></div>
+            <div><span class="muted">Next scheduled cycle (@data.TimeZoneId)</span><p><strong>@(Worker.IsRunning ? "After current cycle" : FormatUtc(Worker.NextRunUtc))</strong></p></div>
+        </div>
+        <p class="hint">Checks run every @Worker.IntervalSeconds seconds while the host is running. After enabling or resuming, the next cycle reads JobsScrapData posts from today through 21 days ago and sends matching emails if your résumé, mailbox, Gemini, consent and daily limit allow it.</p>
+        @if (data.Enabled && data.TodayReserved >= data.Limit)
+        {
+            <p class="notice">Daily limit reached. The count resets at local midnight.</p>
+        }
+        @if (data.Enabled && data.RealEnabled && data.NextMailUtc > DateTime.UtcNow)
+        {
+            <p class="notice">Next HR email eligible from @FormatUtc(data.NextMailUtc) (@data.TimeZoneId), subject to a matching vacancy.</p>
+        }
+        <p class="hint">Writer: <strong>@Planner.Label</strong>. Sending account: <strong>@(sender?.Address ?? "Not connected")</strong>. Review completed email drafts and delivery results in Application history.</p>
+    </section>
+    <section class="panel">
+        <div class="section-heading"><h2>Recent activity</h2><a href="/history">View history</a></div>
+        <HistoryTable Records="data.Recent" />
+    </section>
+    <p class="hint">Local automation continues while the ASP.NET Core process runs. You can sign out or close your browser. Pausing stops new claims; an already-sent request cannot be withdrawn.</p>
+}
+@if (message is not null) { <p class="notice" role="status">@message</p> }
+
+@code {
+    private SenderSummary? sender; // Owner-only non-secret connection information.
+    private DashboardData? data; // Detached owner-scoped dashboard data.
+    private bool busy; // Prevent duplicate clicks while a request is active.
+    private string? message; // User-facing status.
+    private readonly CancellationTokenSource refreshCancellation = new(); // Tie live updates to this component's lifetime.
+    private Task? refreshTask; // Hold the refresh loop so disposal can await it.
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(); // Load immediately on first visit.
+        refreshTask = RefreshLoopAsync(refreshCancellation.Token); // Keep schedule and results current without manual refresh.
+    }
+    private async Task RefreshLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3)); // Refresh dashboard counters at a modest cadence.
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await InvokeAsync(async () => { if (!busy) { await LoadAsync(); StateHasChanged(); } }); // Serialize with Blazor UI work.
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { } // Normal navigation or disconnect.
+    }
+    public async ValueTask DisposeAsync()
+    {
+        await refreshCancellation.CancelAsync(); // Stop reads after leaving the page.
+        if (refreshTask is not null) await refreshTask; // Wait for the loop to finish.
+        refreshCancellation.Dispose(); // Release the cancellation source.
+    }
+    private string FormatUtc(DateTime? utc)
+    {
+        if (utc is null) return "Not yet scheduled"; // Initial host startup has no previous scan.
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(data?.TimeZoneId ?? "UTC"); // Use the candidate's configured zone.
+        return TimeZoneInfo.ConvertTimeFromUtc(utc.Value, zone).ToString("MMM dd, HH:mm:ss"); // Make the displayed timing practical.
+    }
+
+    private async Task LoadAsync()
+    {
+        busy = true; // Disable refresh while loading.
+        try { var owner = await OwnerAsync(); data = await Workspace.DashboardAsync(owner); sender = await Senders.GetAsync(owner); } // Read the signed-in user's summary.
+        catch (Exception) { message = "Could not load the dashboard. Refresh to try again."; } // Avoid exposing database internals.
+        finally { busy = false; } // Always re-enable controls.
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (data is null || busy) return; // Ignore an early or repeated click.
+        busy = true; // Disable the toggle during persistence.
+        try
+        {
+            await Workspace.SetEnabledAsync(await OwnerAsync(), !data.Enabled); // Change only the signed-in owner's setting.
+            message = data.Enabled ? "Automation paused." : "Automation resumed. The next worker cycle will find matching database vacancies."; // Confirm the action.
+            await LoadAsync(); // Reflect the latest stored state.
+        }
+        catch (ArgumentException ex) { message = ex.Message; } // Display actionable validation errors.
+        catch (Exception) { message = "Could not update automation. Try again."; }
+        finally { busy = false; } // Reset loading state.
+    }
+}

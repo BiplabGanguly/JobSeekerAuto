@@ -1,0 +1,18 @@
+@* Static layout used by Identity forms so cookies can be written before the response starts. *@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] | JobSeeker</title>
+    <link rel="stylesheet" href="/css/site.css" />
+</head>
+<body>
+    @* Brand links to the dashboard. *@
+    <header class="topbar"><a class="brand" href="/">JobSeeker <span>Auto</span></a><span class="muted">Local job automation</span></header>
+    @* Account form is centered and fits small screens. *@
+    <main class="account-shell">@RenderBody()</main>
+    @* Credit the developer on public account pages too. *@
+    <footer class="site-footer">Developed and maintained by <a href="https://www.linkedin.com/in/biplab-ganguly?utm_source=share_via&amp;utm_content=profile&amp;utm_medium=member_android">Biplab</a></footer>
+</body>
+</html>

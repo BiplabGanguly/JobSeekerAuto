@@ -1,0 +1,12 @@
+@page
+@model JobSeekerAutoSource.Pages.Account.LogoutModel
+@* Sign-out requires a protected POST, never a side-effecting GET. *@
+@{
+    ViewData["Title"] = "Sign out";
+}
+<section class="panel">
+    <h1>Sign out?</h1>
+    <p>Enabled automation continues while the host is running.</p>
+    <form method="post"><button type="submit" class="primary">Sign out</button></form>
+    <p><a href="/">Return to dashboard</a></p>
+</section>

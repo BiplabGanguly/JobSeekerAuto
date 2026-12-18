@@ -1,0 +1,101 @@
+@page "/profile"
+@* Require authentication at the route boundary before rendering private data. *@
+@attribute [Authorize]
+@* Use the base component to get ownership from server authentication state. *@
+@inherits OwnedPage
+
+@* Set the browser tab title for the current screen. *@
+<PageTitle>Profile | JobSeeker Auto</PageTitle>
+@* Profile contains exactly the details a provider may send on the candidate's behalf. *@
+<div class="page-heading"><div><p class="eyebrow">SETUP · STEP 1</p><h1>Your profile</h1><p class="muted">Review the contact details, skills and résumé included in your application emails.</p></div></div>
+@if (input is null) { <p role="status">Loading your profile…</p> }
+else
+{
+    @* Submit only after model validation, then call the application-layer save method. *@
+    <EditForm Model="input" OnValidSubmit="SaveAsync" class="panel" FormName="profile">
+        @* Enable the validation attributes declared on the application input model. *@
+        <DataAnnotationsValidator />
+        @* Summarize form errors for keyboard and screen-reader users. *@
+        <ValidationSummary role="alert" />
+        @* Group related fields and label each input for accessibility. *@
+        <h2>Contact details</h2>
+        <div class="form-grid">
+            @* Bind the explicit first name and show its field validation. *@
+            <div><label for="first">First name</label><InputText id="first" @bind-Value="input.FirstName" autocomplete="given-name" /><ValidationMessage For="() => input.FirstName" /></div>
+            @* Bind the explicit surname instead of splitting a full name. *@
+            <div><label for="last">Last name</label><InputText id="last" @bind-Value="input.LastName" autocomplete="family-name" /><ValidationMessage For="() => input.LastName" /></div>
+            @* Bind the contact email the employer may receive. *@
+            <div><label for="email">Contact email</label><InputText id="email" type="email" @bind-Value="input.Email" autocomplete="email" /><ValidationMessage For="() => input.Email" /></div>
+            @* Bind the reviewed contact phone. *@
+            <div><label for="phone">Phone</label><InputText id="phone" type="tel" @bind-Value="input.Phone" autocomplete="tel" /><ValidationMessage For="() => input.Phone" /></div>
+        </div>
+        <h2>Experience and résumé</h2>
+        <div class="form-grid">
+            @* Bind comma-separated skills for deterministic ranking. *@
+            <div><label for="skills">Skills (comma-separated)</label><InputText id="skills" @bind-Value="input.Skills" placeholder="C#, SQL, ASP.NET Core" /><ValidationMessage For="() => input.Skills" /></div>
+            @* Capture stated years as a decimal number. *@
+            <div><label for="years">Years of experience</label><InputNumber id="years" @bind-Value="input.YearsExperience" step="0.1" /><ValidationMessage For="() => input.YearsExperience" /></div>
+        </div>
+        @* Use the authenticated download endpoint; the actual storage path is never rendered. *@
+        <label for="resume">Résumé (PDF or DOCX, max 5 MB)</label>
+        @if (hasResume) { <p><a href="@resumeUrl" data-enhance-nav="false">Download current résumé</a> · Upload to replace it.</p> }
+        @* Select a local file; bounded upload happens only when saving the profile. *@
+        <InputFile id="resume" OnChange="SelectFile" accept=".pdf,.docx" />
+        @if (picked is not null) { <p class="hint">Selected: @picked.Name — click Save profile to upload.</p> }
+        <h2>Saved screening answers (legacy, optional)</h2>
+        <label for="answers">One explicit key=value answer per line</label>
+        @* Bind the exact user-entered screening answer lines. *@
+        <InputTextArea id="answers" @bind-Value="input.ScreeningAnswers" rows="5" placeholder="Optional saved answers; not emailed automatically" />
+        @* Show validation associated with the screening text. *@
+        <ValidationMessage For="() => input.ScreeningAnswers" />
+        <p class="hint">Existing screening answers are retained for your reference. The new email workflow does not transmit unrelated answers automatically.</p>
+        <div class="actions"><button type="submit" class="primary" disabled="@busy">@(busy ? "Saving…" : "Save profile")</button><a href="/email-settings" class="secondary">Next: email settings</a></div>
+        @if (message is not null) { <p class="notice" role="status">@message</p> }
+    </EditForm>
+}
+@code {
+    private ProfileInput? input; // Editable input model, not an EF entity.
+    private IBrowserFile? picked; // Browser-selected file is read only on save.
+    private bool hasResume; // Show the current owned file link only when saved.
+    private string? resumeUrl; // Owner-scoped endpoint.
+    private bool busy; // Prevent concurrent uploads.
+    private string? message; // Save or validation feedback.
+
+    protected override async Task OnInitializedAsync()
+    {
+        var owner = await OwnerAsync(); // Resolve ownership from the authenticated circuit.
+        var profile = await Workspace.ProfileAsync(owner); // Load only the signed-in candidate's details.
+        var principal = (await Authentication.GetAuthenticationStateAsync()).User; // Prefill the account email for a new profile.
+        input = profile is null ? new() { Email = principal.Identity?.Name ?? "" } : new() // Map the detached entity to the editable model.
+        {
+            FirstName = profile.FirstName, LastName = profile.LastName, Email = profile.Email, Phone = profile.Phone,
+            Skills = profile.Skills, YearsExperience = profile.YearsExperience, ScreeningAnswers = profile.ScreeningAnswers
+        };
+        hasResume = profile?.ResumeFile is not null; // No public link for a missing filename.
+        resumeUrl = "/resume/" + Uri.EscapeDataString(owner); // The endpoint independently checks the owner.
+    }
+
+    private void SelectFile(InputFileChangeEventArgs args)
+    {
+        picked = args.File; // Hold the latest browser file until Save.
+        message = null; // Clear previous validation feedback.
+    }
+
+    private async Task SaveAsync()
+    {
+        if (input is null || busy) return; // Ignore an early or repeated click.
+        busy = true; // Disable save until the upload completes.
+        try
+        {
+            if (picked is not null && picked.Size > ResumeStorage.MaxBytes) throw new ArgumentException("The résumé must be 5 MB or smaller.");
+            await using var stream = picked?.OpenReadStream(ResumeStorage.MaxBytes); // Read only a bounded stream from the browser.
+            await Workspace.SaveProfileAsync(await OwnerAsync(), input, stream, picked?.Name); // Validate and save in the application use case.
+            if (picked is not null) hasResume = true; // Newly uploaded file can now be downloaded.
+            picked = null; // Clear the selected upload after success.
+            message = "Profile saved. Next, connect your sending email or use preview mode."; // Guide onboarding.
+        }
+        catch (Exception ex) when (ex is ArgumentException or ValidationException or IOException) { message = ex.Message; } // Show relevant field/file errors.
+        catch (Exception) { message = "Could not save the profile. Try again."; } // Do not expose server internals.
+        finally { busy = false; } // Restore the save button.
+    }
+}

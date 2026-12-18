@@ -1,0 +1,128 @@
+@page "/email-settings"
+@* Mailbox settings are private to the signed-in candidate. *@
+@attribute [Authorize]
+@inherits OwnedPage
+@inject ISenderAccounts Senders
+@inject IEmailDraftPlanner Planner
+@inject TestEmailService Tests
+
+<PageTitle>Email settings | JobSeeker Auto</PageTitle>
+@* Keep the SMTP credential separate from the ordinary candidate contact email. *@
+<div class="page-heading"><div><p class="eyebrow">SETUP · STEP 2</p><h1>Email settings</h1><p class="muted">Connect the email account you want to send applications from.</p></div></div>
+@if (loading) { <p role="status">Loading email settings…</p> }
+else
+{
+    <section class="panel">
+        <h2>Sending account</h2>
+        @if (saved is not null)
+        {
+            @* Only connection metadata is displayed, never its saved secret. *@
+            <p><span class="badge green">Settings saved</span> <strong>@saved.Address</strong></p>
+            <p class="hint">Credentials are checked by the server when sending. This is not a verified connection test.</p>
+            <button class="secondary" @onclick="DisconnectAsync" disabled="@(busy || testing)">Disconnect</button>
+        }
+        else { <p class="muted">No sending account connected. You can still test the workflow in preview mode.</p> }
+        <EditForm Model="input" OnValidSubmit="SaveAsync" FormName="sender">
+            @* Show errors next to each field. *@
+            <DataAnnotationsValidator />
+            <ValidationSummary role="alert" />
+            <div class="form-grid">
+                <div><label for="smtp-service">Email service</label><InputSelect id="smtp-service" @bind-Value="input.TransportId">@foreach (var service in Senders.Choices) { <option value="@service.Id">@service.Label</option> }</InputSelect><ValidationMessage For="() => input.TransportId" /></div>
+                <div><label for="sender-address">Your sending email address</label><InputText id="sender-address" type="email" autocomplete="email" @bind-Value="input.Address" placeholder="you@example.com" /><ValidationMessage For="() => input.Address" /></div>
+            </div>
+            @* App passwords are entered only for saving; the field is never prefilled. *@
+            <label for="sender-password">Authorized SMTP app password</label>
+            <InputText id="sender-password" type="password" autocomplete="new-password" @bind-Value="input.Password" placeholder="Enter a new app password" />
+            <ValidationMessage For="() => input.Password" />
+            <p class="hint">For Gmail, use an app password from your Google account if your account supports it, not your regular password. Other STARTTLS mail services can be configured by the app operator. Use your own mailbox.</p>
+            <div class="actions"><button type="submit" class="primary" disabled="@(busy || testing)">@(busy ? "Saving…" : "Save sending account")</button><a class="secondary" href="/preferences">Job preferences</a></div>
+        </EditForm>
+    </section>
+    @* A manual SMTP test is independent of auto-apply and does not use Gemini or the job table. *@
+    <section class="panel">
+        <h2>Send test email</h2>
+        <p>Preview how a hiring team would see your application. Send a sample email with your saved name, contact details, skills, experience and attached resume to an email address you control or have permission to use.</p>
+        @if (saved is not null) { <p class="hint">Sending from: <strong>@saved.Address</strong> (saved SMTP account).</p> }
+        else { <p class="hint">Save your sending account above before testing.</p> }
+        <EditForm Model="testInput" OnValidSubmit="SendTestAsync" FormName="smtp-test">
+            @* The recipient is explicit and validated, and no extra recipients are added. *@
+            <DataAnnotationsValidator />
+            <label for="test-recipient">Test recipient email</label>
+            <InputText id="test-recipient" type="email" autocomplete="email" @bind-Value="testInput.Recipient" placeholder="Your alternate email address" disabled="@(busy || testing)" />
+            <ValidationMessage For="() => testInput.Recipient" />
+            @* Clearly disclose real delivery and the separate limit before the user sends. *@
+            <p class="hint">This sends a real email marked [TEST], not a job application. It does not require Gemini or auto-apply and does not count toward daily job applications. Up to 5 tests per hour, at least 30 seconds apart.</p>
+            <div class="actions"><button type="submit" class="primary" disabled="@(saved is null || busy || testing)">@(testing ? "Sending test email…" : "Send test email")</button></div>
+        </EditForm>
+        @if (testResult is not null)
+        {
+            @* Announce the outcome close to the action and distinguish success from uncertainty. *@
+            <p class="notice" role="status"><strong>@(testResult.Accepted ? "SMTP accepted: " : "Test not confirmed: ")</strong>@testResult.Message</p>
+        }
+    </section>
+    @* Model configuration is operator-managed; the browser never receives API secrets. *@
+    <section class="panel">
+        <h2>Gemini email writer</h2>
+        <p><span class="badge @(Planner.IsConfigured ? "green" : "neutral")">@Planner.Label</span></p>
+        <p class="hint">Real sending needs a configured Gemini key and your explicit automatic-send permission for verified JobsScrapData posts. Gemini receives the job description, relevant skills, experience and preferences, not your saved contact details, résumé or mail password. The app adds your contact details and résumé locally.</p>
+        @if (!Planner.IsConfigured) { <p class="notice">Gemini is not configured. Follow the README to save Gemini:ApiKey using .NET user secrets. No automated job analysis or application email is sent until configured. You can still send a manual SMTP test above.</p> }
+    </section>
+}
+@if (message is not null) { <p class="notice" role="status">@message</p> }
+
+@code {
+    private SenderInput input = new(); // Fresh validation model, no saved password.
+    private SenderSummary? saved; // Only public metadata for the current account.
+    private TestEmailInput testInput = new(); // Test recipient is never saved as a recruiter.
+    private TestEmailResult? testResult; // Only the current UI displays the manual result.
+    private bool testing; // Disable both forms while the SMTP test is in progress.
+    private bool busy; // Prevent overlapping changes.
+    private bool loading = true; // Show a helpful loading state.
+    private string? message; // Safe validation feedback.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            saved = await Senders.GetAsync(await OwnerAsync()); // Read only this owner.
+            input.Address = saved?.Address ?? (await Workspace.ProfileAsync(await OwnerAsync()))?.Email ?? ""; // Suggest the existing contact address without assuming it is authorized.
+            input.TransportId = saved?.TransportId ?? Senders.Choices.FirstOrDefault()?.Id ?? ""; // Use a configured provider.
+        }
+        catch (Exception) { message = "Could not load settings. Try refreshing."; } // No secrets in errors.
+        finally { loading = false; } // Finish loading even after errors.
+    }
+    private async Task SaveAsync()
+    {
+        if (busy || testing) return; // Prevent repeat clicks.
+        busy = true; // Disable actions.
+        try
+        {
+            var owner = await OwnerAsync(); // Derive ownership from server authentication.
+            await Senders.SaveAsync(owner, input); // Server validates and protects the password.
+            saved = await Senders.GetAsync(owner); // Refresh non-secret connection details.
+            testResult = null; // A previous successful test does not verify newly saved settings.
+            message = "Sending settings saved securely. Real sending also needs Gemini and job preference consent."; // Do not claim SMTP authentication was tested.
+        }
+        catch (Exception ex) when (ex is ArgumentException or ValidationException) { message = ex.Message; } // Actionable validation.
+        catch (Exception) { message = "Could not save email settings. Try again."; } // Do not expose exceptions.
+        finally { input.Password = ""; busy = false; } // Clear the credential from the form on every outcome.
+    }
+    private async Task SendTestAsync()
+    {
+        if (testing || busy || saved is null) return; // Block accidental double sends and unsaved accounts.
+        testing = true; // Show progress while SMTP is contacted.
+        testResult = null; // Clear the previous outcome.
+        try { testResult = await Tests.SendAsync(await OwnerAsync(), testInput); } // Resolve the owner from the authenticated session, not the form.
+        catch (Exception ex) when (ex is ArgumentException or ValidationException) { testResult = new(false, ex.Message); } // Show safe input validation.
+        catch (Exception) { testResult = new(false, "Unable to prepare the test. Save your profile and email settings, then try again."); } // Never display private details or raw errors.
+        finally { testing = false; } // Restore controls after either outcome.
+    }
+
+    private async Task DisconnectAsync()
+    {
+        if (busy || testing) return; // Prevent repeated operations.
+        busy = true; // Disable controls.
+        try { await Senders.DisconnectAsync(await OwnerAsync()); saved = null; testResult = null; message = "Disconnected. New real emails are blocked."; } // Already accepted mail cannot be recalled.
+        catch (Exception) { message = "Could not disconnect. Try again."; } // Safe error.
+        finally { input.Password = ""; busy = false; } // Clear the form secret.
+    }
+}
