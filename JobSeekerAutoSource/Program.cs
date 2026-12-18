@@ -23,6 +23,8 @@ builder.Services.AddCascadingAuthenticationState(); // Make the signed-in princi
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityState>(); // Revalidate long-lived authenticated circuits.
 
 var connection = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection is missing."); // Use the operator's SQL Server connection string.
+if (builder.Environment.IsDevelopment())
+    connection = SqlServerConnection.ForDevelopment(connection);
 builder.Services.AddDbContextFactory<JobDbContext>(options => options.UseSqlServer(connection)); // SQL Server, no silently created SQLite database.
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options => // Register Identity users and roles with explicit security options.
 {
@@ -48,8 +50,11 @@ builder.Services.AddScoped<AutomationCycle>(); // New orchestration scope per cy
 builder.Services.AddSingleton<WorkerState>(); // Share latest worker run with the dashboard.
 var mailOptions = builder.Configuration.GetSection("Mail").Get<ApplicationMailOptions>() ?? new(); // Load mail credentials from user secrets/environment, not source.
 builder.Services.AddSingleton(mailOptions); // Share immutable local mail settings.
-builder.Services.AddHostedService<ApplicationEmailWorker>(); // Process persisted email outcomes separately from job matching.
-builder.Services.AddHostedService<AutoApplyWorker>(); // Run automatic cycles even with no connected browsers.
+if (builder.Configuration.GetValue("Automation:WorkersEnabled", true))
+{
+    builder.Services.AddHostedService<ApplicationEmailWorker>();
+    builder.Services.AddHostedService<AutoApplyWorker>();
+}
 builder.Services.AddScoped<IEmailJobStore, EmailJobStore>(); // Owner-scoped private job queue.
 builder.Services.AddScoped<EmailJobWorkspace>(); // Application input and duplicate validation.
 var keyFolder = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"); // Keep credential encryption keys outside the public folder.

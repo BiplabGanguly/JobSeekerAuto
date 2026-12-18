@@ -1,12 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace JobSeekerAutoSource.Pages.Account;
 
 // The sign-in manager verifies the Identity password hash and applies lockout rules.
-public sealed class LoginModel(SignInManager<IdentityUser> signIn) : PageModel
+public sealed class LoginModel(SignInManager<IdentityUser> signIn) : AccountFormModel
 {
     [BindProperty] public LoginInput Input { get; set; } = new(); // Bind the submitted credentials.
     public class LoginInput

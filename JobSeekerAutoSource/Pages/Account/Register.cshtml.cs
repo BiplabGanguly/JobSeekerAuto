@@ -1,12 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace JobSeekerAutoSource.Pages.Account;
 
 // Identity handles hashing, normalization and user creation.
-public sealed class RegisterModel(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn) : PageModel
+public sealed class RegisterModel(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn) : AccountFormModel
 {
     [BindProperty] public RegisterInput Input { get; set; } = new(); // Bind and validate the posted form.
     public class RegisterInput

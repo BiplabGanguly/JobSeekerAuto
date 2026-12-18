@@ -26,6 +26,14 @@ public static class EmailAgentChecks
 
     public static async Task RunAsync(int? smtpPort)
     {
+        const string internalSql = "Server=db123.databaseasp.net;Database=db123;User Id=fixture;Password=\"a;b\";Encrypt=False;MultipleActiveResultSets=True";
+        var remote = new SqlConnectionStringBuilder(SqlServerConnection.ForDevelopment(internalSql));
+        Check(remote.DataSource == "db123.public.databaseasp.net" && remote.Encrypt == SqlConnectionEncryptOption.Mandatory &&
+            !remote.TrustServerCertificate && remote.InitialCatalog == "db123" && remote.UserID == "fixture" &&
+            remote.Password == "a;b" && remote.MultipleActiveResultSets, "Development uses the encrypted public route to the same MonsterASP database");
+        const string customSql = "Server=localhost,1433;Database=fixture;Integrated Security=True";
+        Check(SqlServerConnection.ForDevelopment(customSql) == customSql &&
+            SqlServerConnection.ForDevelopment(remote.ConnectionString) == remote.ConnectionString, "Explicit SQL Server endpoints are preserved");
         var profile = Profile(); var pref = Pref(); // Test candidate and preferences.
         var window = new ScrapedPostWindow("Asia/Kolkata"); // Actual production date rules.
         var now = DateTime.UtcNow; var today = window.Today(now); // Operator-local date.
